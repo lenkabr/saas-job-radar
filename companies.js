@@ -105,6 +105,50 @@ const companies = [
   country: "Czechia",
   careersUrl: "https://www.duvo.ai/careers#open-roles",
 },
+  {
+    name: "Daktela",
+    country: "Czechia",
+    careersUrl: "https://daktela.com/resources/open-positions",
+  },
+  {
+    name: "Datamole",
+    country: "Czechia",
+    careersUrl: "https://www.datamole.ai/careers#open-positions",
+  },
+  {
+    name: "Supernova",
+    country: "Czechia",
+    careersUrl: "https://www.supernova.io/careers",
+  },
+
+  {
+    name: "Raynet",
+    country: "Czechia",
+    careersUrl: "https://raynetcrm.sk/kariera/",
+  },
+  {
+    name: "ROI Hunter",
+    country: "Czechia",
+    sourceType: "workable",
+    workableSlug: "roi-hunter",
+    careersUrl: "https://apply.workable.com/roi-hunter/",
+  },
+  {
+    name: "Smartsupp",
+    country: "Czechia",
+    careersUrl: "https://smartsupp.recruitee.com/",
+  },
+  {
+    name: "Born Digital",
+    country: "Czechia",
+    careersUrl: "https://borndigital.ai/cs/company/pridejte-se-k-nam/",
+  },
+  {
+    name: "IceWarp",
+    country: "Czechia",
+    careersUrl: "https://icewarp.recruitee.com/",
+  },
+
 ];
 
 module.exports = companies;

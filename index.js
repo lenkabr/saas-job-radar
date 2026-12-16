@@ -4,6 +4,18 @@ require("dotenv").config();
 
 const companies = require("./companies");
 
+
+const selectedNames = process.argv.slice(2);
+
+const companiesToScrape = selectedNames.length
+  ? companies.filter((company) =>
+      selectedNames.some(
+        (name) => name.toLowerCase() === company.name.toLowerCase()
+      )
+    )
+  : companies;
+
+
 const token = process.env.APIFY_TOKEN;
 const actorId = "apify~ai-web-scraper";
 
@@ -335,8 +347,18 @@ async function saveScrape(company, scrapedAt) {
 // RUN FULL BATCH
 // -------------------------
 
+
 async function main() {
- for (const company of companies) {
+  if (companiesToScrape.length === 0) {
+    console.log("No matching companies found.");
+    await db.end();
+    return;
+  }
+
+  console.log(`Scraping ${companiesToScrape.length} companies.`);
+
+  for (const company of companiesToScrape) {
+
     try {
       let result;
 

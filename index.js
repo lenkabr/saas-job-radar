@@ -1,4 +1,5 @@
 const axios = require("axios");
+const cheerio = require("cheerio");
 const { Pool } = require("pg");
 require("dotenv").config();
 
@@ -191,6 +192,63 @@ async function scrapeGreenhouseCompany(company) {
 }
 
 // -------------------------
+// CHEERIO
+// -------------------------
+
+async function scrapeCheerioCompany(company) {
+  console.log(`Fetching ${company.name} jobs using Cheerio...`);
+
+  const response = await axios.get(company.careersUrl);
+  const $ = cheerio.load(response.data);
+
+  const scrapedAt = new Date().toISOString();
+  const jobs = [];
+
+  $("a[href]").each((i, el) => {
+    const href = $(el).attr("href");
+    const jobTitle = $(el).find("strong.pm-h4").text().trim();
+
+    if (!href || !jobTitle) {
+      return;
+    }
+
+    const jobUrl = new URL(href, company.careersUrl);
+
+    if (
+      jobUrl.origin !== new URL(company.careersUrl).origin ||
+      !jobUrl.pathname.startsWith("/careers/") ||
+      jobUrl.pathname === "/careers/"
+    ) {
+      return;
+    }
+
+    const location = $(el).find("span").eq(1).text().trim();
+
+    jobs.push({
+      company: company.name,
+      companyCountry: company.country,
+      jobTitle: jobTitle,
+      department: null,
+      team: getTeam(null, jobTitle),
+      location: location || null,
+      jobUrl: jobUrl.href,
+      scrapedAt,
+    });
+  });
+
+  const uniqueJobs = deduplicateJobs(jobs);
+
+  console.log(
+    `Found ${uniqueJobs.length} unique jobs for ${company.name}.`
+  );
+
+  return {
+    jobs: uniqueJobs,
+    scrapedAt,
+  };
+}
+
+// -------------------------
 // APIFY
 // -------------------------
 
@@ -362,13 +420,17 @@ async function main() {
     try {
       let result;
 
-      if (company.sourceType === "workable") {
-        result = await scrapeWorkableCompany(company);
-      } else if (company.sourceType === "greenhouse") {
-        result = await scrapeGreenhouseCompany(company);
-      } else {
-        result = await scrapeCompany(company);
-      }
+      
+if (company.sourceType === "workable") {
+  result = await scrapeWorkableCompany(company);
+} else if (company.sourceType === "greenhouse") {
+  result = await scrapeGreenhouseCompany(company);
+} else if (company.sourceType === "cheerio") {
+  result = await scrapeCheerioCompany(company);
+} else {
+  result = await scrapeCompany(company);
+}
+
 
       const { jobs, scrapedAt } = result;
 

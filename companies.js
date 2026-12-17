@@ -138,16 +138,13 @@ const companies = [
     country: "Czechia",
     careersUrl: "https://smartsupp.recruitee.com/",
   },
-  {
-    name: "Born Digital",
-    country: "Czechia",
-    careersUrl: "https://borndigital.ai/cs/company/pridejte-se-k-nam/",
-  },
-  {
-    name: "IceWarp",
-    country: "Czechia",
-    careersUrl: "https://icewarp.recruitee.com/",
-  },
+
+ {
+  name: "Powerful Medical",
+  country: "Slovakia",
+  sourceType: "cheerio",
+  careersUrl: "https://www.powerfulmedical.com/careers/",
+},
 
 ];
 

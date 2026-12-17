@@ -106,10 +106,18 @@ const companies = [
   careersUrl: "https://www.duvo.ai/careers#open-roles",
 },
   {
-    name: "Daktela",
-    country: "Czechia",
-    careersUrl: "https://daktela.com/resources/open-positions",
+  name: "Daktela",
+  country: "Czechia",
+  sourceType: "cheerio",
+  careersUrl: "https://daktela.com/resources/open-positions",
+  selectors: {
+    jobLink: 'a[href]',
+    jobTitle: ".job-title",
+    department: ".job-department",
+    location: ".job-location",
+    urlPrefix: "/careers/",
   },
+},
   {
     name: "Datamole",
     country: "Czechia",
@@ -144,6 +152,13 @@ const companies = [
   country: "Slovakia",
   sourceType: "cheerio",
   careersUrl: "https://www.powerfulmedical.com/careers/",
+  selectors: {
+    jobLink: 'a[href]',
+    jobTitle: "strong.pm-h4",
+    location: "span",
+    locationIndex: 1,
+    urlPrefix: "/careers/",
+  },
 },
 
 ];

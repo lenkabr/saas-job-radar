@@ -209,36 +209,52 @@ async function scrapeCheerioCompany(company) {
 
   const response = await axios.get(company.careersUrl);
   const $ = cheerio.load(response.data);
-
   const scrapedAt = new Date().toISOString();
+  const selectors = company.selectors;
   const jobs = [];
 
-  $("a[href]").each((i, el) => {
-    const href = $(el).attr("href");
-    const jobTitle = $(el).find("strong.pm-h4").text().trim();
+  if (!selectors) {
+    throw new Error("Missing Cheerio selectors");
+  }
 
-    if (!href || !jobTitle) {
-      return;
-    }
+  $(selectors.jobLink).each((i, el) => {
+    const href = $(el).attr("href");
+    const jobTitle = $(el)
+      .find(selectors.jobTitle)
+      .first()
+      .text()
+      .trim();
+
+    if (!href || !jobTitle) return;
 
     const jobUrl = new URL(href, company.careersUrl);
 
     if (
       jobUrl.origin !== new URL(company.careersUrl).origin ||
-      !jobUrl.pathname.startsWith("/careers/") ||
-      jobUrl.pathname === "/careers/"
+      !jobUrl.pathname.startsWith(selectors.urlPrefix) ||
+      jobUrl.pathname === selectors.urlPrefix
     ) {
       return;
     }
 
-    const location = $(el).find("span").eq(1).text().trim();
+    const department = selectors.department
+      ? $(el).find(selectors.department).first().text().trim()
+      : null;
+
+    const location = selectors.location
+      ? $(el)
+          .find(selectors.location)
+          .eq(selectors.locationIndex ?? 0)
+          .text()
+          .trim()
+      : null;
 
     jobs.push({
       company: company.name,
       companyCountry: company.country,
-      jobTitle: jobTitle,
-      department: null,
-      team: getTeam(null, jobTitle),
+      jobTitle,
+      department: department || null,
+      team: getTeam(department, jobTitle),
       location: location || null,
       jobUrl: jobUrl.href,
       scrapedAt,
@@ -251,10 +267,7 @@ async function scrapeCheerioCompany(company) {
     `Found ${uniqueJobs.length} unique jobs for ${company.name}.`
   );
 
-  return {
-    jobs: uniqueJobs,
-    scrapedAt,
-  };
+  return { jobs: uniqueJobs, scrapedAt };
 }
 
 // -------------------------

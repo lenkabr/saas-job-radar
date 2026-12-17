@@ -2,6 +2,7 @@ const axios = require("axios");
 const cheerio = require("cheerio");
 const { Pool } = require("pg");
 require("dotenv").config();
+axios.defaults.timeout = 30000;
 
 const companies = require("./companies");
 
@@ -120,7 +121,11 @@ async function scrapeWorkableCompany(company) {
 
   const response = await axios.get(url);
 
-  const jobs = response.data.jobs;
+  const jobs = response.data?.jobs;
+
+if (!Array.isArray(jobs)) {
+  throw new Error("Invalid jobs API response");
+}
   const scrapedAt = new Date().toISOString();
 
   const normalizedJobs = jobs.map((job) => {
@@ -161,7 +166,11 @@ async function scrapeGreenhouseCompany(company) {
 
   const response = await axios.get(url);
 
-  const jobs = response.data.jobs;
+  const jobs = response.data?.jobs;
+
+if (!Array.isArray(jobs)) {
+  throw new Error("Invalid jobs API response");
+}
   const scrapedAt = new Date().toISOString();
 
   const normalizedJobs = jobs.map((job) => {
@@ -294,6 +303,8 @@ Do not invent information.`,
 
   const runId = response.data.data.id;
   let status = response.data.data.status;
+  const pollingStartedAt = Date.now();
+const maxPollingTime = 5 * 60 * 1000;
 
   while (
     status !== "SUCCEEDED" &&
@@ -301,6 +312,9 @@ Do not invent information.`,
     status !== "ABORTED" &&
     status !== "TIMED-OUT"
   ) {
+    if (Date.now() - pollingStartedAt >= maxPollingTime) {
+  throw new Error("Apify polling exceeded 5 minutes");
+}
     console.log(`${company.name} status: ${status}`);
 
     await wait(5000);
@@ -326,7 +340,20 @@ Do not invent information.`,
     `https://api.apify.com/v2/datasets/${datasetId}/items?token=${token}`
   );
 
-  const jobs = datasetResponse.data[0].data;
+ const datasetItem = datasetResponse.data?.[0];
+
+if (!datasetItem || !Array.isArray(datasetItem.data)) {
+  throw new Error("Invalid Apify dataset response");
+}
+
+if (
+  typeof datasetItem.markdown !== "string" ||
+  !datasetItem.markdown.trim()
+) {
+  throw new Error("Apify returned empty website content");
+}
+
+const jobs = datasetItem.data;
   const scrapedAt = new Date().toISOString();
 
   const normalizedJobs = jobs.map((job) => {
@@ -361,8 +388,8 @@ Do not invent information.`,
 // DATABASE
 // -------------------------
 
-async function saveJob(job, scrapeId) {
-  await db.query(
+async function saveJob(job, scrapeId, client) {
+  await client.query(
     `INSERT INTO jobs
       (
         company,
@@ -390,8 +417,8 @@ async function saveJob(job, scrapeId) {
   );
 }
 
-async function saveScrape(company, scrapedAt) {
-  const result = await db.query(
+async function saveScrape(company, scrapedAt, client) {
+  const result = await client.query(
     `INSERT INTO scrapes (company, scraped_at)
      VALUES ($1, $2)
      RETURNING id`,
@@ -400,6 +427,34 @@ async function saveScrape(company, scrapedAt) {
 
   return result.rows[0].id;
 }
+
+async function saveSnapshot(company, jobs, scrapedAt) {
+  const client = await db.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const scrapeId = await saveScrape(
+      company,
+      scrapedAt,
+      client
+    );
+
+    for (const job of jobs) {
+      await saveJob(job, scrapeId, client);
+    }
+
+    await client.query("COMMIT");
+
+    return scrapeId;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 
 // -------------------------
 // RUN FULL BATCH
@@ -415,6 +470,9 @@ async function main() {
 
   console.log(`Scraping ${companiesToScrape.length} companies.`);
 
+let successfulCompanies = 0;
+let totalJobs = 0;
+const failedCompanies = [];
   for (const company of companiesToScrape) {
 
     try {
@@ -438,29 +496,49 @@ if (company.sourceType === "workable") {
         `Job Radar received ${jobs.length} jobs from ${company.name}.`
       );
 
-      const scrapeId = await saveScrape(
-        company.name,
-        scrapedAt
-      );
+      const scrapeId = await saveSnapshot(
+  company.name,
+  jobs,
+  scrapedAt
+);
 
-      console.log(`Created scrape #${scrapeId}.`);
-
-      for (const job of jobs) {
-        await saveJob(job, scrapeId);
-      }
+console.log(`Created scrape #${scrapeId}.`);
 
       console.log(
         `Saved ${jobs.length} jobs from ${company.name}.`
       );
+      successfulCompanies++;
+totalJobs += jobs.length;
     } catch (error) {
-      console.error(
-        `❌ ${company.name} failed:`,
-        error.message
-      );
-    }
+  failedCompanies.push({
+    company: company.name,
+    reason: error.message,
+  });
+
+  console.error(
+    `❌ ${company.name} failed:`,
+    error.message
+  );
+}
   }
 
-  console.log("✅ Batch finished.");
+  console.log("\n-------------------------");
+console.log("BATCH SUMMARY");
+console.log("-------------------------");
+console.log(`Companies processed: ${companiesToScrape.length}`);
+console.log(`Successful: ${successfulCompanies}`);
+console.log(`Failed: ${failedCompanies.length}`);
+console.log(`Total jobs saved: ${totalJobs}`);
+
+if (failedCompanies.length > 0) {
+  console.log("\nFailed companies:");
+
+  for (const failure of failedCompanies) {
+    console.log(`- ${failure.company}: ${failure.reason}`);
+  }
+}
+
+console.log("-------------------------");
 
   await db.end();
 }
